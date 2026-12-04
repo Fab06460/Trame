@@ -7,7 +7,7 @@ import { importPptxFile } from '@/pptxImport/actions'
 import { importDocumentFile } from '@/outlineImport/actions'
 import { startPdfImport } from '@/pdfImport/actions'
 import { useEditor } from '@/store/editor'
-import { insertImage } from '@/clipboardActions'
+import { insertImageOrSvg } from '@/svgImportActions'
 import { newProject, openProject, saveProject } from '@/fileActions'
 import { DocName } from './DocName'
 import { ExportMenu } from './ExportMenu'
@@ -30,7 +30,7 @@ export function Toolbar(): React.JSX.Element {
 
   const addImage = async (): Promise<void> => {
     const src = await window.trame.pickImage()
-    if (src) await insertImage(src)
+    if (src) await insertImageOrSvg(src, '')
   }
 
   // Une seule ligne : quand la place manque, des boutons se replient dans des menus (voir toolbarFit.ts)

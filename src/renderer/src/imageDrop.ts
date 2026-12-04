@@ -1,4 +1,4 @@
-import { insertImage } from '@/clipboardActions'
+import { insertImageOrSvg } from '@/svgImportActions'
 import { downscaleImage } from '@/photoImport'
 
 /** Formats d'image acceptés au dépôt (les mêmes que « Image… »). */
@@ -41,8 +41,7 @@ export async function dropImages(files: File[], at: { x: number; y: number }, pa
       // un fichier sans type MIME (rare) : l'extension le dit
       if (src.startsWith('data:application/octet-stream')) src = src.replace('application/octet-stream', file.name.toLowerCase().endsWith('.svg') ? 'image/svg+xml' : `image/${file.name.split('.').pop()!.toLowerCase().replace('jpg', 'jpeg')}`)
       if (!src.startsWith('data:image/svg')) src = await downscaleImage(src)
-      await insertImage(src, {}, dropCenter(at, n, page))
-      n++
+      n += await insertImageOrSvg(src, file.name, dropCenter(at, n, page))
     } catch {
       /* image illisible : ignorée, les autres sont insérées */
     }

@@ -24,6 +24,7 @@ import { CaptureDialog } from '@/components/CaptureDialog'
 import { PrintDialog } from '@/components/PrintDialog'
 import { HandoutDialog } from '@/components/HandoutDialog'
 import { HtmlExportDialog } from '@/components/HtmlExportDialog'
+import { SvgImportDialog } from '@/components/SvgImportDialog'
 import { SettingsDialog } from '@/components/SettingsDialog'
 import { HelpDialog } from '@/components/HelpDialog'
 import { Tour } from '@/components/Tour'
@@ -250,6 +251,7 @@ export default function App(): React.JSX.Element {
       <PrintDialog />
       <HandoutDialog />
       <HtmlExportDialog />
+      <SvgImportDialog />
       <SettingsDialog />
       <HelpDialog />
       <Tour />
