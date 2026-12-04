@@ -1,6 +1,6 @@
 # Étude : Trame sur tablette
 
-État au 2026-11-29 (version 0.17.1). Étude de faisabilité seulement : **rien n'est décidé ni commencé**. Les étapes ci-dessous sont un plan, à valider une par une.
+État au 2026-12-04 (version 0.17.1). **Piste abandonnée** (décision du 2026-12-04) : au vu des contraintes et des difficultés de l'essai (voir « Résultats de l'étape 0 »), Trame reste une application de bureau (macOS, Windows, Linux). Ce document garde l'étude et le plan au cas où la question reviendrait ; **rien n'a été commencé** dans le code.
 
 ## Ce que le code permet déjà
 
@@ -76,3 +76,21 @@ L'iPad d'origine n'étant plus disponible, trois moyens, du plus fidèle au plus
 - **Tablette Android d'occasion bon marché** : seul moyen d'essayer Chrome Android et un vrai écran de tablette à peu de frais ; pertinent seulement si la voie Android est visée.
 
 Suite possible : servir le renderer en local (mode `electron-vite dev` ou build statique) pour l'ouvrir depuis l'iPhone sur le même réseau.
+
+## Résultats de l'étape 0 (2026-11-30)
+
+Essai du renderer actuel, **sans Electron**, servi sur le réseau local (un petit serveur d'essai, supprimé depuis : une configuration Vite à part, `vite build` + `vite preview`, et un script injecté dans la page) avec un faux pont `window.trame` qui répond des valeurs vides. Appareils : iPhone 15 (Safari) et simulateur iPad d'Xcode. Pas d'iPad réel : la limite de mémoire n'a donc pas été mesurée.
+
+- **Le renderer démarre dans Safari** sans modification de son code ; seul le pont manquait. Quinze fonctions du pont sont appelées au démarrage (`setLocale`, `installedFonts`, `getSystemInfo`, `spellState`, `listUserTemplates`, `listHiddenTemplates`, `listRecents`, `loadBrandKit`, `setState`, `onOpenFile`, `rendererReady`, `listRecoverable`, `onUpdateState`, `getUpdateState`, `onBeforeClose`) : c'est la première liste de ce que l'adaptateur web devra fournir.
+- **Premier piège du faux pont** : tant qu'il répondait « rien », le démarrage plantait (`undefined is not an object`) : le code suppose des valeurs de forme précise (listes, objets d'état). L'adaptateur web devra renvoyer les mêmes formes que le preload.
+- **Ajout de texte et de formes, déplacement au doigt** : fonctionnent (Konva gère le toucher).
+- **Image** : aucun sélecteur de fichier (`pickImage` passe par le pont) ; à remplacer par un `<input type="file">` dans l'adaptateur web.
+- **Pincement** : il zoome **toute la page** au lieu du canevas (pas de `touch-action` ni de balise viewport adaptée) ; à traiter à l'étape 3.
+- **Appui long** : sans effet (pas de menu contextuel au toucher) ; à traiter à l'étape 3.
+- **Rechargements et fenêtres d'erreur sur le simulateur iPad** : avec le serveur de développement de Vite, probablement dus à sa connexion de rechargement à chaud (la page se recharge quand elle est coupée) ; l'essai utilise maintenant une version construite (`vite build` + `vite preview`), sans ce mécanisme. À confirmer : si les rechargements persistent, ils viennent de Trame (mémoire, ou plantage de l'onglet).
+- **Reste à mesurer** : limite de mémoire avec de gros documents (iPhone seulement pour l'instant), polices, export PDF/PNG depuis Safari.
+- **Plantages du moteur Safari dans le simulateur iPad** : les rapports (`~/Library/Logs/DiagnosticReports`) montrent des plantages de `com.apple.WebKit.WebContent` dans JavaScriptCore (traitement de chaînes : `JSRopeString::resolveToBuffer`, `operationCompareStringEq`, `JSString::equalSlowCase`), puis des échecs de relance dans `dyld_sim`. Aucune ligne de Trame n'y figure ; cause non déterminée (bug du moteur, simulateur en mauvais état sur macOS 27.2.1, ou action de Trame qui le déclenche). Les essais pour trancher (mêmes actions sur l'iPhone, simulateur réinitialisé, page témoin) n'ont pas été faits : la piste a été abandonnée avant.
+
+## Décision
+
+Abandon (2026-12-04) : le coût (couche plateforme, interface tactile, adaptateur web, mémoire sur iPad) et les incertitudes (plantages observés, impossibilité de mesurer la mémoire sans iPad réel, fonctions du bureau absentes) ne justifient pas le chantier. Le tactile sur Windows (Surface, stylet) reste une piste indépendante, à reprendre si le besoin se présente.
