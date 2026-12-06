@@ -2036,6 +2036,7 @@ export const es: Catalog = {
   'pen.sub.delete.title': 'Quita el contorno del punto elegido (un agujero, por ejemplo); los demás contornos permanecen',
   'pen.multi.hint': 'Mayús+clic o un rectángulo sobre el fondo: varios puntos · ⌘A / Ctrl+A: todos · arrastrar o flechas: moverlos juntos',
   'pen.picked': { one: '{count} punto elegido', other: '{count} puntos elegidos' },
+  'pen.pos.title': 'Posición del punto elegido, en píxeles de la página (el centro de los puntos si hay varios)',
   'pen.node.delete': 'Eliminar el punto',
   'pen.closed': 'Trazo cerrado',
   'clip.start': 'Inicio',

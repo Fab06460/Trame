@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  movePicksTo,
+  picksCenter,
   allPicks,
   hasPick,
   mergePicks,
@@ -365,5 +367,48 @@ describe('plusieurs points choisis', () => {
     const back = setPicksSmooth(smooth, [{ sub: 0, i: 1 }, { sub: 0, i: 2 }], false)
     expect(back[0].nodes[1].inH).toBeUndefined()
     expect(back[0].nodes[1].outH).toBeUndefined()
+  })
+})
+
+describe('position numérique des points choisis', () => {
+  const square = subpathsFromPath('M0 0 L100 0 L100 50 L0 50 Z') ?? []
+
+  it('picksCenter : le point, ou le centre de la boîte des points, en repère de page', () => {
+    const el = { x: 10, y: 20, rotation: 0 }
+    expect(picksCenter(square, el, [{ sub: 0, i: 1 }])).toEqual({ x: 110, y: 20 })
+    expect(picksCenter(square, el, [{ sub: 0, i: 0 }, { sub: 0, i: 2 }])).toEqual({ x: 60, y: 45 })
+    expect(picksCenter(square, el, [])).toBeNull()
+  })
+
+  it('picksCenter suit la rotation de l\'élément', () => {
+    // tourné de 90° autour de son coin : (100, 0) arrive en (0, 100) de l'élément, soit (10, 120) sur la page
+    const c = picksCenter(square, { x: 10, y: 20, rotation: 90 }, [{ sub: 0, i: 1 }])
+    expect(c?.x).toBeCloseTo(10, 6)
+    expect(c?.y).toBeCloseTo(120, 6)
+  })
+
+  it('movePicksTo amène le point à la position demandée, sans toucher aux autres', () => {
+    const el = { x: 10, y: 20, rotation: 0 }
+    const moved = movePicksTo(square, el, [{ sub: 0, i: 1 }], { x: 150, y: 40 })
+    expect(moved[0].nodes[1]).toEqual({ x: 140, y: 20 })
+    expect(moved[0].nodes[0]).toEqual({ x: 0, y: 0 })
+    expect(picksCenter(moved, el, [{ sub: 0, i: 1 }])).toEqual({ x: 150, y: 40 })
+  })
+
+  it('movePicksTo avec plusieurs points : le centre arrive là, la forme du groupe est conservée', () => {
+    const el = { x: 0, y: 0, rotation: 0 }
+    const picks = [{ sub: 0, i: 0 }, { sub: 0, i: 1 }]
+    const moved = movePicksTo(square, el, picks, { x: 200, y: 100 })
+    expect(picksCenter(moved, el, picks)).toEqual({ x: 200, y: 100 })
+    expect(moved[0].nodes[1].x - moved[0].nodes[0].x).toBe(100)
+  })
+
+  it('movePicksTo fonctionne aussi pour un élément tourné', () => {
+    const el = { x: 50, y: 50, rotation: 30 }
+    const picks = [{ sub: 0, i: 2 }]
+    const moved = movePicksTo(square, el, picks, { x: 300, y: 400 })
+    const c = picksCenter(moved, el, picks)
+    expect(c?.x).toBeCloseTo(300, 6)
+    expect(c?.y).toBeCloseTo(400, 6)
   })
 })

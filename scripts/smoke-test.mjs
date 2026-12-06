@@ -2412,6 +2412,18 @@ try {
   await sleep(300)
   check('plusieurs points : la suppression groupée retire les deux points (il en reste 2)', (await pickedCount()) === '2', await pickedCount())
 
+  // position numérique : les champs X et Y du point choisi (ici le centre des deux points qui restent)
+  check('position numérique : les champs X et Y des points choisis sont proposés', (await count('[data-pen-position] [data-field="penX"]')) === 1 && (await count('[data-pen-position] [data-field="penY"]')) === 1)
+  await setField('penX', 400)
+  await sleep(400)
+  check('position numérique : X place le centre des points choisis à 400', Math.abs((await field('penX')) - 400) < 0.05, String(await field('penX')))
+  await setField('penY', 123)
+  await sleep(400)
+  check('position numérique : Y place le centre à 123, sans changer X', Math.abs((await field('penY')) - 123) < 0.05 && Math.abs((await field('penX')) - 400) < 0.05, `${await field('penX')} / ${await field('penY')}`)
+  await clickSel('header.toolbar button[title^="Annuler"]')
+  await sleep(300)
+  check('position numérique : annuler ramène le centre à X = 400', Math.abs((await field('penY')) - 123) > 0.05 && Math.abs((await field('penX')) - 400) < 0.05, `${await field('penX')} / ${await field('penY')}`)
+
   // texte converti en tracé : les lettres deviennent des contours (un seul élément, plus de texte modifiable)
   await reloadApp()
   await sleep(500)

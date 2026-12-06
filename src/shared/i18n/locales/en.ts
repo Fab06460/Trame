@@ -2036,6 +2036,7 @@ export const en: Catalog = {
   'pen.sub.delete.title': 'Removes the contour of the selected point (a hole, for example); the other contours stay',
   'pen.multi.hint': 'Shift+click or a rectangle on the background: several points · ⌘A / Ctrl+A: all · drag or arrow keys: move them together',
   'pen.picked': { one: '{count} point selected', other: '{count} points selected' },
+  'pen.pos.title': 'Position of the selected point, in page pixels (the centre of the points if there are several)',
   'pen.node.delete': 'Delete point',
   'pen.closed': 'Closed path',
   'clip.start': 'Start',

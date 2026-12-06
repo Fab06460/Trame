@@ -1,4 +1,5 @@
-import { elementSubpaths, refitSubpaths, removePicks, setPicksSmooth, type PenPath } from '@/pen'
+import { elementSubpaths, movePicksTo, picksCenter, refitSubpaths, removePicks, setPicksSmooth, type PenPath } from '@/pen'
+import { NumberField } from '@/components/NumberField'
 import { useEditor } from '@/store/editor'
 import { usePenEdit } from '@/store/pen'
 import { useT } from '@/i18n'
@@ -25,6 +26,7 @@ export function PenPanel({ el }: { el: TrameElement }): React.JSX.Element | null
   const allCorner = picks.length > 0 && picks.every((p) => !hasHandles(p))
   const apply = (next: PenPath[]): void => useEditor.getState().updateElement(el.id, refitSubpaths(el, next))
   const afterRemoval = removePicks(subs, picks)
+  const center = picksCenter(subs, el, picks)
   const picksSubs = new Set(picks.map((p) => p.sub))
   const keptSubs = subs.filter((_, k) => !picksSubs.has(k))
   return (
@@ -38,6 +40,12 @@ export function PenPanel({ el }: { el: TrameElement }): React.JSX.Element | null
           <small className="hint">{t('pen.multi.hint')}</small>
           {picks.length > 1 && (
             <small data-pen-picked={picks.length}>{t('pen.picked', { count: picks.length })}</small>
+          )}
+          {center && (
+            <div className="row" title={t('pen.pos.title')} data-pen-position>
+              <NumberField label="X" field="penX" value={center.x} suffix="px" disabled={!!el.locked} onCommit={(v) => apply(movePicksTo(subs, el, picks, { x: v, y: center.y }))} />
+              <NumberField label="Y" field="penY" value={center.y} suffix="px" disabled={!!el.locked} onCommit={(v) => apply(movePicksTo(subs, el, picks, { x: center.x, y: v }))} />
+            </div>
           )}
           <div className="seg" role="group" aria-label={t('pen.node')}>
             <button data-pen-node="corner" disabled={!picks.length} aria-pressed={allCorner} className={allCorner ? 'active' : ''} onClick={() => !allCorner && apply(setPicksSmooth(subs, picks, false))}>

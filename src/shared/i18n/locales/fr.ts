@@ -2037,6 +2037,7 @@ export const fr = {
   'pen.sub.delete.title': 'Retire le contour du point choisi (un trou, par exemple) ; les autres contours restent',
   'pen.multi.hint': 'Maj+clic ou rectangle sur le fond : plusieurs points · ⌘A / Ctrl+A : tous · glisser ou flèches : les déplacer ensemble',
   'pen.picked': { one: '{count} point choisi', other: '{count} points choisis' },
+  'pen.pos.title': 'Position du point choisi, en pixels de la page (le centre des points s\'il y en a plusieurs)',
   'pen.node.delete': 'Supprimer le point',
   'pen.closed': 'Tracé fermé',
   'clip.start': 'Début',

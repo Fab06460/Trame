@@ -401,6 +401,32 @@ export function pointsInRect(subs: readonly PenPath[], el: Pick<TrameElement, 'x
   return out
 }
 
+/** Le repère de la page : un point de l'élément (en pixels, avant rotation) y est tourné autour du coin de l'élément, puis décalé. */
+const toPage = (el: Pick<TrameElement, 'x' | 'y' | 'rotation'>, p: Pt): Pt => {
+  const r = ((el.rotation ?? 0) * Math.PI) / 180
+  return { x: el.x + p.x * Math.cos(r) - p.y * Math.sin(r), y: el.y + p.x * Math.sin(r) + p.y * Math.cos(r) }
+}
+
+/** Le centre de la boîte des points choisis, en pixels de la page (le point lui-même s'il n'y en a qu'un) ; `null` si rien n'est choisi. */
+export function picksCenter(subs: readonly PenPath[], el: Pick<TrameElement, 'x' | 'y' | 'rotation'>, picks: readonly PenPick[]): Pt | null {
+  const pts = picks.filter((p) => subs[p.sub]?.nodes[p.i]).map((p) => toPage(el, subs[p.sub].nodes[p.i]))
+  if (!pts.length) return null
+  const xs = pts.map((p) => p.x)
+  const ys = pts.map((p) => p.y)
+  return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }
+}
+
+/** Déplace les points choisis (avec leurs poignées) pour que leur centre (`picksCenter`) arrive en `target`, en pixels de la page. */
+export function movePicksTo(subs: readonly PenPath[], el: Pick<TrameElement, 'x' | 'y' | 'rotation'>, picks: readonly PenPick[], target: Pt): PenPath[] {
+  const c = picksCenter(subs, el, picks)
+  if (!c) return [...subs]
+  const dx = target.x - c.x
+  const dy = target.y - c.y
+  // le décalage de la page, ramené dans le repère (tourné) de l'élément
+  const r = ((el.rotation ?? 0) * Math.PI) / 180
+  return movePicks(subs, picks, dx * Math.cos(r) + dy * Math.sin(r), -dx * Math.sin(r) + dy * Math.cos(r))
+}
+
 /** Déplace les points choisis (avec leurs poignées) de `dx`, `dy`. */
 export function movePicks(subs: readonly PenPath[], picks: readonly PenPick[], dx: number, dy: number): PenPath[] {
   return subs.map((sp, sub) => ({
