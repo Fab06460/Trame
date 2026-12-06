@@ -2032,6 +2032,8 @@ export const es: Catalog = {
   'pen.node': 'Punto seleccionado',
   'pen.node.corner': 'Ángulo',
   'pen.node.smooth': 'Curva',
+  'pen.sub.delete': 'Eliminar este contorno',
+  'pen.sub.delete.title': 'Quita el contorno del punto elegido (un agujero, por ejemplo); los demás contornos permanecen',
   'pen.node.delete': 'Eliminar el punto',
   'pen.closed': 'Trazo cerrado',
   'clip.start': 'Inicio',

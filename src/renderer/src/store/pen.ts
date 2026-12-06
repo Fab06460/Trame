@@ -65,12 +65,22 @@ export const usePenDraft = create<PenDraft>((set, get) => ({
   cancel: () => set({ nodes: [], dragging: false, hover: null })
 }))
 
-/** Tracé modifié point par point sur la page (poignées sur la courbe) : l'élément et le point choisi. État d'affichage, hors fichier et historique. */
+/**
+ * Tracé modifié point par point sur la page (poignées sur la courbe) : l'élément, le contour (`sub` : un tracé composé en a plusieurs) et
+ * le point choisi dans ce contour. État d'affichage, hors fichier et historique.
+ */
 interface PenEdit {
   id: string | null
+  sub: number
   sel: number | null
   set: (id: string | null) => void
-  select: (i: number | null) => void
+  select: (i: number | null, sub?: number) => void
 }
 
-export const usePenEdit = create<PenEdit>((set) => ({ id: null, sel: null, set: (id) => set({ id, sel: null }), select: (sel) => set({ sel }) }))
+export const usePenEdit = create<PenEdit>((set) => ({
+  id: null,
+  sub: 0,
+  sel: null,
+  set: (id) => set({ id, sub: 0, sel: null }),
+  select: (sel, sub = 0) => set({ sel, sub: sel === null ? 0 : sub })
+}))

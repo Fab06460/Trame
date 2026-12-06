@@ -2033,6 +2033,8 @@ export const fr = {
   'pen.node': 'Point sélectionné',
   'pen.node.corner': 'Angle',
   'pen.node.smooth': 'Courbe',
+  'pen.sub.delete': 'Supprimer ce contour',
+  'pen.sub.delete.title': 'Retire le contour du point choisi (un trou, par exemple) ; les autres contours restent',
   'pen.node.delete': 'Supprimer le point',
   'pen.closed': 'Tracé fermé',
   'clip.start': 'Début',

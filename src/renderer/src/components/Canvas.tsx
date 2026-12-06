@@ -40,7 +40,7 @@ import { CropHandles } from './CropHandles'
 import { DrawBar } from './DrawBar'
 import { PenDraftLayer, PenEdit } from './PenLayers'
 import { usePenDraft, usePenEdit } from '@/store/pen'
-import { elementNodes } from '@/pen'
+import { elementSubpaths } from '@/pen'
 import { mmToPx, printSetupOf, safeBox } from '@/printSetup'
 import type { TrameElement } from '@/types'
 
@@ -312,7 +312,7 @@ export function Canvas(): React.JSX.Element {
     onDblClick: () => {
       if (el.groupId && !(selectedIds.length === 1 && selectedIds[0] === el.id)) selectExact([el.id])
       else if (el.type === 'image' && !positionLocked(el, enforced) && !contentLocked(el, enforced)) useCropMode.getState().set(cropId === el.id ? null : el.id)
-      else if (el.type === 'path' && !positionLocked(el, enforced) && !contentLocked(el, enforced) && elementNodes(el)) usePenEdit.getState().set(penId === el.id ? null : el.id)
+      else if (el.type === 'path' && !positionLocked(el, enforced) && !contentLocked(el, enforced) && elementSubpaths(el)) usePenEdit.getState().set(penId === el.id ? null : el.id)
     },
     onDragStart: (e: Konva.KonvaEventObject<DragEvent>) => {
       // Alt + glisser : on laisse une copie derrière (un seul cran d'historique pour la copie et le déplacement)

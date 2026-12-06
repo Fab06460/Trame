@@ -2032,6 +2032,8 @@ export const de: Catalog = {
   'pen.node': 'Gewählter Punkt',
   'pen.node.corner': 'Ecke',
   'pen.node.smooth': 'Kurve',
+  'pen.sub.delete': 'Diese Kontur löschen',
+  'pen.sub.delete.title': 'Entfernt die Kontur des gewählten Punkts (z. B. ein Loch); die anderen Konturen bleiben',
   'pen.node.delete': 'Punkt löschen',
   'pen.closed': 'Geschlossener Pfad',
   'clip.start': 'Anfang',

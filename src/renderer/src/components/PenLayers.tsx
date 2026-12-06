@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { Circle, Group, Line, Path, Rect } from 'react-konva'
 import type Konva from 'konva'
 import type { Pt } from '@/freehand'
-import { elementNodes, insertNode, isSmooth, moveHandle, moveNode, nearestOnPath, pathFromNodes, pathInFrame, refit, removeNode, scaleNodes, toggleSmooth, type PenNode } from '@/pen'
+import { elementSubpaths, insertNode, isSmooth, moveHandle, moveNode, nearestOnPath, pathFromNodes, pathInFrameSubpaths, refitSubpaths, removeNode, scaleNodes, toggleSmooth, type PenNode, type PenPath } from '@/pen'
 import { useDraw } from '@/store/draw'
 import { useEditor } from '@/store/editor'
 import { usePenDraft, usePenEdit } from '@/store/pen'
@@ -59,37 +59,43 @@ const latest = (id: string): TrameElement | undefined =>
     .doc.pages.flatMap((p) => p.elements)
     .find((o) => o.id === id)
 
+/** Les contours avec celui-ci remplacé (points, et fermeture si elle est donnée). */
+const withSub = (subs: readonly PenPath[], s: number, nodes: PenNode[], closed = subs[s].closed): PenPath[] => subs.map((p, k) => (k === s ? { nodes, closed } : p))
+
 /**
  * Modification d'un tracé point par point, posée sur l'élément (même repère et même rotation que lui) : on tire un point ou une poignée,
- * on clique la courbe pour y ajouter un point, on double-clique un point pour le passer d'angle à courbe, Suppr le retire. Toute la
- * séance de glissement est un seul pas d'historique ; la boîte de l'élément se réajuste à la courbe au lâcher.
+ * on clique la courbe pour y ajouter un point, on double-clique un point pour le passer d'angle à courbe, Suppr le retire. Un tracé composé
+ * (plusieurs contours : anneau, « O », forme à trous) montre tous ses contours. Toute la séance de glissement est un seul pas
+ * d'historique ; la boîte de l'élément se réajuste à l'ensemble des courbes au lâcher.
  */
 export function PenEdit({ el, offX, offY, scale }: { el: TrameElement; offX: number; offY: number; scale: number }): React.JSX.Element | null {
   const sel = usePenEdit((p) => p.sel)
-  const snap = useRef<{ nodes: PenNode[]; closed: boolean; smooth: boolean } | null>(null)
-  const parsed = elementNodes(el)
+  const selSub = usePenEdit((p) => p.sub)
+  const snap = useRef<{ subs: PenPath[]; smooth: boolean } | null>(null)
+  const subs = elementSubpaths(el)
 
   // clavier : Suppr retire le point choisi, les flèches le déplacent, Entrée et Échap terminent
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if ((e.target as HTMLElement | null)?.closest('input, select, textarea')) return
       const cur = latest(el.id)
-      const p = cur ? elementNodes(cur) : null
-      if (!cur || !p) return
-      const i = usePenEdit.getState().sel
+      const all = cur ? elementSubpaths(cur) : null
+      if (!cur || !all) return
       if (e.key === 'Enter' || e.key === 'Escape') {
         e.preventDefault()
         e.stopPropagation()
         usePenEdit.getState().set(null)
         return
       }
-      if (i === null || i >= p.nodes.length) return
+      const { sel: i, sub: s } = usePenEdit.getState()
+      const sp = all[s]
+      if (i === null || !sp || i >= sp.nodes.length) return
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault()
         e.stopPropagation()
-        const next = removeNode(p.nodes, i)
+        const next = removeNode(sp.nodes, i)
         if (!next) return
-        useEditor.getState().updateElement(el.id, refit(cur, next, p.closed))
+        useEditor.getState().updateElement(el.id, refitSubpaths(cur, withSub(all, s, next)))
         usePenEdit.getState().select(null)
         return
       }
@@ -98,50 +104,58 @@ export function PenEdit({ el, offX, offY, scale }: { el: TrameElement; offX: num
       if (!d) return
       e.preventDefault()
       e.stopPropagation()
-      useEditor.getState().updateElement(el.id, refit(cur, moveNode(p.nodes, i, { x: p.nodes[i].x + d[0], y: p.nodes[i].y + d[1] }), p.closed))
+      useEditor.getState().updateElement(el.id, refitSubpaths(cur, withSub(all, s, moveNode(sp.nodes, i, { x: sp.nodes[i].x + d[0], y: sp.nodes[i].y + d[1] }))))
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [el.id])
 
-  if (!parsed) return null
-  const { nodes, closed } = parsed
+  if (!subs) return null
   const select = usePenEdit.getState().select
 
   const begin = (smooth: boolean): void => {
-    snap.current = { nodes, closed, smooth }
+    snap.current = { subs, smooth }
     useEditor.getState().beginChange()
   }
   /** pendant le glissement : le chemin suit, dans la boîte de départ (elle se réajuste au lâcher) */
-  const follow = (next: PenNode[]): void => useEditor.getState().updateElement(el.id, { path: pathInFrame(el, next, closed) }, false)
+  const follow = (next: PenPath[]): void => useEditor.getState().updateElement(el.id, { path: pathInFrameSubpaths(el, next) }, false)
   const settle = (): void => {
     snap.current = null
     const cur = latest(el.id)
-    const p = cur ? elementNodes(cur) : null
-    if (cur && p) useEditor.getState().updateElement(el.id, refit(cur, p.nodes, p.closed), false)
+    const p = cur ? elementSubpaths(cur) : null
+    if (cur && p) useEditor.getState().updateElement(el.id, refitSubpaths(cur, p), false)
   }
   /** position (en pixels de la page, dans le repère de l'élément) d'un nœud Konva centré sur son point */
   const at = (e: Konva.KonvaEventObject<DragEvent>): Pt => ({ x: e.target.x() / scale, y: e.target.y() / scale })
 
+  /** un clic sur une courbe y ajoute un point : le contour le plus proche du clic */
   const addPoint = (e: Konva.KonvaEventObject<MouseEvent>): void => {
     e.cancelBubble = true
     const rp = e.target.getRelativePointerPosition()
     if (!rp) return
-    const near = nearestOnPath(nodes, closed, { x: rp.x / scale, y: rp.y / scale })
-    if (!near || near.dist * scale > 12) return
-    useEditor.getState().updateElement(el.id, refit(el, insertNode(nodes, near.seg, near.t), closed))
-    select(near.seg + 1)
+    const p = { x: rp.x / scale, y: rp.y / scale }
+    let best: { s: number; seg: number; t: number; dist: number } | null = null
+    subs.forEach((sp, s) => {
+      const near = nearestOnPath(sp.nodes, sp.closed, p)
+      if (near && (!best || near.dist < best.dist)) best = { s, ...near }
+    })
+    const hit = best as { s: number; seg: number; t: number; dist: number } | null
+    if (!hit || hit.dist * scale > 12) return
+    useEditor.getState().updateElement(el.id, refitSubpaths(el, withSub(subs, hit.s, insertNode(subs[hit.s].nodes, hit.seg, hit.t))))
+    select(hit.seg + 1, hit.s)
   }
 
-  const shown = scaleNodes(nodes, scale)
-  const chosen = sel !== null ? nodes[sel] : undefined
+  const chosen = sel !== null ? subs[selSub]?.nodes[sel] : undefined
   return (
-    <Group x={offX + el.x * scale} y={offY + el.y * scale} rotation={el.rotation} data-pen-edit>
-      <Path data={pathFromNodes(shown, closed)} stroke={ACCENT} strokeWidth={1.5} hitStrokeWidth={14} onMouseDown={addPoint} onMouseEnter={(e) => cursor(e, 'copy')} onMouseLeave={(e) => cursor(e, '')} name="pen-curve" />
+    <Group x={offX + el.x * scale} y={offY + el.y * scale} rotation={el.rotation} data-pen-edit data-pen-subs={subs.length}>
+      {subs.map((sp, s) => (
+        <Path key={s} data={pathFromNodes(scaleNodes(sp.nodes, scale), sp.closed)} stroke={ACCENT} strokeWidth={1.5} hitStrokeWidth={14} onMouseDown={addPoint} onMouseEnter={(e) => cursor(e, 'copy')} onMouseLeave={(e) => cursor(e, '')} name="pen-curve" />
+      ))}
       {chosen &&
+        sel !== null &&
         (['inH', 'outH'] as const).map((h) => {
           const p = chosen[h]
-          if (!p || sel === null) return null
+          if (!p) return null
           return (
             <Group key={h}>
               <Line points={[chosen.x * scale, chosen.y * scale, p.x * scale, p.y * scale]} stroke={ACCENT} strokeWidth={1} listening={false} />
@@ -159,12 +173,12 @@ export function PenEdit({ el, offX, offY, scale }: { el: TrameElement; offX: num
                 onMouseDown={(e) => (e.cancelBubble = true)}
                 onDragStart={(e) => {
                   e.cancelBubble = true
-                  begin(isSmooth(nodes[sel]))
+                  begin(isSmooth(subs[selSub].nodes[sel]))
                 }}
                 onDragMove={(e) => {
                   e.cancelBubble = true
-                  const s = snap.current
-                  if (s) follow(moveHandle(s.nodes, sel, h === 'inH' ? 'in' : 'out', at(e), s.smooth && !e.evt.altKey))
+                  const st = snap.current
+                  if (st) follow(withSub(st.subs, selSub, moveHandle(st.subs[selSub].nodes, sel, h === 'inH' ? 'in' : 'out', at(e), st.smooth && !e.evt.altKey)))
                 }}
                 onDragEnd={(e) => {
                   e.cancelBubble = true
@@ -174,46 +188,48 @@ export function PenEdit({ el, offX, offY, scale }: { el: TrameElement; offX: num
             </Group>
           )
         })}
-      {shown.map((n, i) => (
-        <Rect
-          key={i}
-          name={`pen-node-${i}`}
-          x={n.x}
-          y={n.y}
-          offsetX={ANCHOR / 2}
-          offsetY={ANCHOR / 2}
-          width={ANCHOR}
-          height={ANCHOR}
-          fill={sel === i ? ACCENT : '#ffffff'}
-          stroke={ACCENT}
-          strokeWidth={1.5}
-          draggable
-          onMouseEnter={(e) => cursor(e, 'move')}
-          onMouseLeave={(e) => cursor(e, '')}
-          onMouseDown={(e) => {
-            e.cancelBubble = true
-            select(i)
-          }}
-          onDblClick={(e) => {
-            e.cancelBubble = true
-            useEditor.getState().updateElement(el.id, refit(el, toggleSmooth(nodes, closed, i), closed))
-          }}
-          onDragStart={(e) => {
-            e.cancelBubble = true
-            select(i)
-            begin(false)
-          }}
-          onDragMove={(e) => {
-            e.cancelBubble = true
-            const s = snap.current
-            if (s) follow(moveNode(s.nodes, i, at(e)))
-          }}
-          onDragEnd={(e) => {
-            e.cancelBubble = true
-            settle()
-          }}
-        />
-      ))}
+      {subs.map((sp, s) =>
+        scaleNodes(sp.nodes, scale).map((n, i) => (
+          <Rect
+            key={`${s}-${i}`}
+            name={s === 0 ? `pen-node-${i}` : `pen-node-${s}-${i}`}
+            x={n.x}
+            y={n.y}
+            offsetX={ANCHOR / 2}
+            offsetY={ANCHOR / 2}
+            width={ANCHOR}
+            height={ANCHOR}
+            fill={sel === i && selSub === s ? ACCENT : '#ffffff'}
+            stroke={ACCENT}
+            strokeWidth={1.5}
+            draggable
+            onMouseEnter={(e) => cursor(e, 'move')}
+            onMouseLeave={(e) => cursor(e, '')}
+            onMouseDown={(e) => {
+              e.cancelBubble = true
+              select(i, s)
+            }}
+            onDblClick={(e) => {
+              e.cancelBubble = true
+              useEditor.getState().updateElement(el.id, refitSubpaths(el, withSub(subs, s, toggleSmooth(sp.nodes, sp.closed, i))))
+            }}
+            onDragStart={(e) => {
+              e.cancelBubble = true
+              select(i, s)
+              begin(false)
+            }}
+            onDragMove={(e) => {
+              e.cancelBubble = true
+              const st = snap.current
+              if (st) follow(withSub(st.subs, s, moveNode(st.subs[s].nodes, i, at(e))))
+            }}
+            onDragEnd={(e) => {
+              e.cancelBubble = true
+              settle()
+            }}
+          />
+        ))
+      )}
     </Group>
   )
 }

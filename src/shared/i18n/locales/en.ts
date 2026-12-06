@@ -2032,6 +2032,8 @@ export const en: Catalog = {
   'pen.node': 'Selected point',
   'pen.node.corner': 'Corner',
   'pen.node.smooth': 'Curve',
+  'pen.sub.delete': 'Delete this contour',
+  'pen.sub.delete.title': 'Removes the contour of the selected point (a hole, for example); the other contours stay',
   'pen.node.delete': 'Delete point',
   'pen.closed': 'Closed path',
   'clip.start': 'Start',

@@ -2354,6 +2354,37 @@ try {
   const svgImage = await waitFor(async () => (await count('.layer')) === 1)
   check('SVG : « Image » pose une seule image', svgImage, `${await count('.layer')} calque(s)`)
 
+  // tracé composé : un anneau (deux contours) importé en SVG se modifie point par point, et on peut retirer un contour
+  await reloadApp()
+  await sleep(500)
+  await run(`(() => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M0 0H100V100H0Z M25 25H75V75H25Z" fill="#00aa00" fill-rule="evenodd"/></svg>'
+    const dt = new DataTransfer()
+    dt.items.add(new File([svg], 'anneau.svg', { type: 'image/svg+xml' }))
+    const el = document.querySelector('.canvas-wrap'); const r = el.getBoundingClientRect()
+    el.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }))
+  })()`)
+  await waitFor(async () => (await count('[data-svg-dialog]')) === 1)
+  await clickSel('[data-action="svg-paths"]')
+  const ringPanel = await waitFor(async () => (await count('[data-pen-panel]')) === 1)
+  check('tracé composé : un anneau importé en SVG propose « Modifier les points »', ringPanel)
+  await clickSel('[data-pen-panel] [data-action="pen-edit"]')
+  await sleep(500)
+  check('tracé composé : la modification s\'ouvre', (await count('[data-pen-panel] [data-action="pen-edit"][aria-pressed="true"]')) === 1)
+  check('tracé composé : sans point choisi, pas de « Supprimer ce contour » actif', (await run(`document.querySelector('[data-action="pen-delete-sub"]')?.disabled`)) === true)
+  const ringWrap = await measure()
+  const ringFit = Math.max(0.01, Math.min((ringWrap.w - 96) / 1080, (ringWrap.h - 96) / 1080))
+  // le dessin tient dans 60 % de la page (600 px, de 240 à 840) : le coin (25, 25) du contour intérieur est à 240 + 150 = 390
+  const ringX = ringWrap.l + (ringWrap.w - 1080 * ringFit) / 2 + 390 * ringFit
+  const ringY = ringWrap.t + (ringWrap.h - 1080 * ringFit) / 2 + 390 * ringFit
+  await mouse('mousePressed', ringX, ringY)
+  await mouse('mouseReleased', ringX, ringY)
+  await sleep(300)
+  check('tracé composé : un point du contour intérieur se choisit, « Supprimer ce contour » devient actif', (await run(`document.querySelector('[data-action="pen-delete-sub"]')?.disabled`)) === false)
+  await clickSel('[data-action="pen-delete-sub"]')
+  await sleep(400)
+  check('tracé composé : le contour est retiré (il n\'en reste qu\'un : le bouton disparaît), le tracé reste modifiable', (await count('[data-action="pen-delete-sub"]')) === 0 && (await count('[data-pen-panel] [data-action="pen-edit"]')) === 1)
+
   // texte converti en tracé : les lettres deviennent des contours (un seul élément, plus de texte modifiable)
   await reloadApp()
   await sleep(500)

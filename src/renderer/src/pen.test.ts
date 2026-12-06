@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  elementSubpaths,
+  pathFromSubpaths,
+  pathInFrameSubpaths,
+  refitSubpaths,
+  subpathsFromPath,
   bezierAt,
   curveBounds,
   dedupeNodes,
@@ -218,5 +223,78 @@ describe('pose des points à la souris', () => {
   it('un double-clic ne laisse qu\'un point', () => {
     const n = dedupeNodes([{ x: 0, y: 0 }, { x: 10, y: 10 }, { x: 10.2, y: 10 }, { x: 40, y: 0 }])
     expect(n).toHaveLength(3)
+  })
+})
+
+describe('tracés composés (plusieurs contours)', () => {
+  const ring = 'M0 0 L100 0 L100 100 L0 100 Z M25 25 L75 25 L75 75 L25 75 Z'
+
+  it('relit un contour par « M »', () => {
+    const subs = subpathsFromPath(ring)
+    expect(subs).toHaveLength(2)
+    expect(subs?.map((s) => [s.nodes.length, s.closed])).toEqual([[4, true], [4, true]])
+    expect(subs?.[1].nodes[0]).toEqual({ x: 25, y: 25 })
+  })
+
+  it('un contour ouvert et un contour fermé se mélangent', () => {
+    const subs = subpathsFromPath('M0 0 L10 10 M20 20 L30 20 L30 30 Z')
+    expect(subs?.map((s) => s.closed)).toEqual([false, true])
+  })
+
+  it('la plume simple ne rouvre toujours pas un tracé composé', () => {
+    expect(nodesFromPath(ring)).toBeNull()
+    expect(elementNodes({ width: 100, height: 100, path: ring })).toBeNull()
+    expect(nodesFromPath('M0 0 L10 10')).not.toBeNull()
+  })
+
+  it('refuse un contour d\'un seul point, une commande après Z sans M, ou une commande inconnue', () => {
+    expect(subpathsFromPath('M0 0 L10 10 M5 5')).toBeNull()
+    expect(subpathsFromPath('M0 0 L10 0 L10 10 Z L5 5')).toBeNull()
+    expect(subpathsFromPath('M0 0 L10 0 Q 5 5 0 0 M1 1 L2 2')).toBeNull()
+    expect(subpathsFromPath('')).toBeNull()
+  })
+
+  it('garde les courbes de chaque contour', () => {
+    const subs = subpathsFromPath('M0 0 C10 0 20 10 20 20 L0 20 Z M50 50 C60 50 70 60 70 70 L50 70 Z')
+    expect(subs?.[0].nodes[0].outH).toEqual({ x: 10, y: 0 })
+    expect(subs?.[1].nodes[1].inH).toEqual({ x: 70, y: 60 })
+  })
+
+  it('réécrit les contours tels quels', () => {
+    const subs = subpathsFromPath(ring) ?? []
+    expect(pathFromSubpaths(subs)).toBe('M0 0 L100 0 L100 100 L0 100 L0 0 Z M25 25 L75 25 L75 75 L25 75 L25 25 Z')
+    expect(subpathsFromPath(pathFromSubpaths(subs))).toEqual(subs)
+  })
+
+  it('passe en pixels, et revient dans le viewBox 100 × 100 d\'une boîte donnée', () => {
+    const el = { width: 200, height: 100, path: ring }
+    const px = elementSubpaths(el) ?? []
+    expect(px[0].nodes[2]).toEqual({ x: 200, y: 100 })
+    expect(px[1].nodes[0]).toEqual({ x: 50, y: 25 })
+    expect(pathInFrameSubpaths(el, px)).toBe('M0 0 L100 0 L100 100 L0 100 L0 0 Z M25 25 L75 25 L75 75 L25 75 L25 25 Z')
+  })
+
+  it('la boîte se réajuste à tous les contours', () => {
+    const el = { x: 10, y: 20, width: 100, height: 100, rotation: 0, path: ring }
+    const px = elementSubpaths(el) ?? []
+    // on pousse un point du contour intérieur au-delà du contour extérieur
+    px[1].nodes[1] = { x: 150, y: 25 }
+    const r = refitSubpaths(el, px)
+    expect(r.width).toBeCloseTo(150, 1)
+    expect(r.height).toBeCloseTo(100, 1)
+    expect(r.x).toBeCloseTo(10, 1)
+    expect(r.y).toBeCloseTo(20, 1)
+    // le contour extérieur reste au même endroit à l'écran : son coin droit est à 100 px de la boîte de 150 px
+    expect(subpathsFromPath(r.path)?.[0].nodes[1].x).toBeCloseTo((100 / 150) * 100, 1)
+  })
+
+  it('la boîte suit la rotation de l\'élément', () => {
+    const el = { x: 0, y: 0, width: 100, height: 100, rotation: 90, path: ring }
+    const px = elementSubpaths(el) ?? []
+    px.forEach((sp) => (sp.nodes = sp.nodes.map((n) => ({ x: n.x + 10, y: n.y }))))
+    const r = refitSubpaths(el, px)
+    // décalage de 10 px dans le repère tourné de 90° : la boîte se déplace de 10 px vers le bas de la page
+    expect(r.x).toBeCloseTo(0, 1)
+    expect(r.y).toBeCloseTo(10, 1)
   })
 })

@@ -42,39 +42,57 @@ export function pathFromNodes(nodes: readonly PenNode[], closed: boolean, digits
 }
 
 /**
- * Relit un chemin fait de `M`, `L`, `C` et `Z` en coordonnées absolues, en un seul sous-chemin : c'est ce que sait modifier la plume.
- * Les autres commandes (arcs, courbes quadratiques, coordonnées relatives, plusieurs sous-chemins) rendent `null`.
+ * Relit un chemin fait de `M`, `L`, `C` et `Z` en coordonnées absolues, **un tracé par `M`** (un tracé composé : un anneau, un « O », une
+ * forme à trous). Les autres commandes (arcs, courbes quadratiques, coordonnées relatives) rendent `null`, comme un sous-chemin d'un seul
+ * point ou une commande après `Z` sans nouveau `M`.
  */
-export function nodesFromPath(d: string | undefined): PenPath | null {
+export function subpathsFromPath(d: string | undefined): PenPath[] | null {
   if (!d) return null
   const tokens = d.match(/[a-zA-Z]|-?\d*\.?\d+(?:e[-+]?\d+)?/g)
   if (!tokens) return null
-  const nodes: PenNode[] = []
+  const subs: PenPath[] = []
+  let nodes: PenNode[] = []
   let closed = false
+  let ended = false
   let cmd = ''
   let args: number[] = []
-  let started = false
-  let ended = false
   const need: Record<string, number> = { M: 2, L: 2, C: 6, Z: 0 }
+  /** Termine le sous-chemin en cours ; faux s'il est inutilisable (moins de deux points). */
+  const commit = (): boolean => {
+    if (!nodes.length && !closed) return true
+    if (nodes.length < 2) return false
+    if (closed && nodes.length > 2 && same(nodes[0], nodes[nodes.length - 1], 0.01)) {
+      // « … L x0 y0 Z » : le dernier point retombe sur le premier, qui devient celui d'arrivée
+      const last = nodes.pop() as PenNode
+      if (last.inH) nodes[0].inH = last.inH
+    }
+    subs.push({ nodes, closed })
+    nodes = []
+    closed = false
+    ended = false
+    return true
+  }
   const flush = (): boolean => {
     if (!cmd) return true
     const n = need[cmd]
     if (n === undefined) return false
     if (cmd === 'Z') {
-      if (!nodes.length) return false
+      if (!nodes.length || ended) return false
       closed = true
       ended = true
       return true
     }
-    if (ended || args.length === 0 || args.length % n !== 0 || args.some((v) => !Number.isFinite(v))) return false
+    if (args.length === 0 || args.length % n !== 0 || args.some((v) => !Number.isFinite(v))) return false
     for (let i = 0; i < args.length; i += n) {
       const a = args.slice(i, i + n)
       if (cmd === 'M') {
-        // un deuxième « M » ferait un deuxième sous-chemin ; les paires suivantes d'un « M » valent des « L »
-        if (started && i === 0) return false
-        started = true
-        nodes.push({ x: a[0], y: a[1] })
-      } else if (!nodes.length) return false
+        // chaque « M » ouvre un nouveau sous-chemin ; les paires suivantes d'un « M » valent des « L »
+        if (i === 0) {
+          if (!commit()) return false
+          nodes.push({ x: a[0], y: a[1] })
+        } else if (ended) return false
+        else nodes.push({ x: a[0], y: a[1] })
+      } else if (!nodes.length || ended) return false
       else if (cmd === 'L') nodes.push({ x: a[0], y: a[1] })
       else {
         const prev = nodes[nodes.length - 1]
@@ -99,13 +117,14 @@ export function nodesFromPath(d: string | undefined): PenPath | null {
       args.push(Number(t))
     }
   }
-  if (!flush() || nodes.length < 2) return null
-  if (closed && nodes.length > 2 && same(nodes[0], nodes[nodes.length - 1], 0.01)) {
-    // « … L x0 y0 Z » : le dernier point retombe sur le premier, qui devient celui d'arrivée
-    const last = nodes.pop() as PenNode
-    if (last.inH) nodes[0].inH = last.inH
-  }
-  return { nodes, closed }
+  if (!flush() || !commit() || !subs.length) return null
+  return subs
+}
+
+/** Le tracé d'un chemin à **un seul** sous-chemin (le cas de la plume) ; `null` pour un tracé composé. */
+export function nodesFromPath(d: string | undefined): PenPath | null {
+  const subs = subpathsFromPath(d)
+  return subs && subs.length === 1 ? subs[0] : null
 }
 
 const lerp = (a: Pt, b: Pt, t: number): Pt => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })
@@ -198,6 +217,58 @@ export function pathInFrame(el: Pick<TrameElement, 'width' | 'height'>, nodes: r
  */
 export function refit(el: Framed, nodes: readonly PenNode[], closed: boolean): Pick<TrameElement, 'x' | 'y' | 'width' | 'height' | 'path'> {
   const f = fitNodes(nodes, closed)
+  const r = ((el.rotation ?? 0) * Math.PI) / 180
+  const cos = Math.cos(r)
+  const sin = Math.sin(r)
+  return { x: el.x + f.x * cos - f.y * sin, y: el.y + f.x * sin + f.y * cos, width: f.width, height: f.height, path: f.path }
+}
+
+/** Le chemin SVG de tous les sous-chemins (un `M … Z` chacun). */
+export const pathFromSubpaths = (subs: readonly PenPath[], digits = 2): string => subs.map((sp) => pathFromNodes(sp.nodes, sp.closed, digits)).join(' ')
+
+/** Les sous-chemins d'un élément en pixels, dans son propre repère. `null` si son chemin n'est pas modifiable. Un tracé composé en a plusieurs. */
+export function elementSubpaths(el: Pick<TrameElement, 'width' | 'height' | 'path'>): PenPath[] | null {
+  const parsed = subpathsFromPath(el.path)
+  if (!parsed) return null
+  const sx = el.width / 100
+  const sy = el.height / 100
+  return parsed.map((sp) => ({ closed: sp.closed, nodes: sp.nodes.map((n) => mapNode(n, (p) => ({ x: p.x * sx, y: p.y * sy }))) }))
+}
+
+/** Le chemin d'un élément pour ces sous-chemins (en pixels de son repère), **sans changer sa boîte** : pour suivre un glissement en cours. */
+export function pathInFrameSubpaths(el: Pick<TrameElement, 'width' | 'height'>, subs: readonly PenPath[]): string {
+  const sx = 100 / Math.max(el.width, 1e-6)
+  const sy = 100 / Math.max(el.height, 1e-6)
+  return pathFromSubpaths(
+    subs.map((sp) => ({ closed: sp.closed, nodes: sp.nodes.map((n) => mapNode(n, (p) => ({ x: p.x * sx, y: p.y * sy }))) })),
+    3
+  )
+}
+
+/** Boîte et chemin (viewBox 100 × 100) d'un tracé composé : la boîte entoure tous les sous-chemins. */
+export function fitSubpaths(subs: readonly PenPath[]): Drawn {
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (const sp of subs) {
+    const b = curveBounds(sp.nodes, sp.closed)
+    minX = Math.min(minX, b.minX)
+    minY = Math.min(minY, b.minY)
+    maxX = Math.max(maxX, b.maxX)
+    maxY = Math.max(maxY, b.maxY)
+  }
+  const width = Math.max(1, maxX - minX)
+  const height = Math.max(1, maxY - minY)
+  const x = (minX + maxX) / 2 - width / 2
+  const y = (minY + maxY) / 2 - height / 2
+  const norm = subs.map((sp) => ({ closed: sp.closed, nodes: sp.nodes.map((n) => mapNode(n, (p) => ({ x: ((p.x - x) / width) * 100, y: ((p.y - y) / height) * 100 })) ) }))
+  return { x, y, width, height, path: pathFromSubpaths(norm, 3) }
+}
+
+/** Comme `refit`, pour un tracé composé : ajuste la boîte de l'élément à l'ensemble de ses sous-chemins (le dessin ne bouge pas à l'écran). */
+export function refitSubpaths(el: Framed, subs: readonly PenPath[]): Pick<TrameElement, 'x' | 'y' | 'width' | 'height' | 'path'> {
+  const f = fitSubpaths(subs)
   const r = ((el.rotation ?? 0) * Math.PI) / 180
   const cos = Math.cos(r)
   const sin = Math.sin(r)
