@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
+  allPicks,
+  hasPick,
+  mergePicks,
+  movePicks,
+  pointsInRect,
+  removePicks,
+  setPicksSmooth,
+  togglePick,
   elementSubpaths,
   pathFromSubpaths,
   pathInFrameSubpaths,
@@ -296,5 +304,66 @@ describe('tracés composés (plusieurs contours)', () => {
     // décalage de 10 px dans le repère tourné de 90° : la boîte se déplace de 10 px vers le bas de la page
     expect(r.x).toBeCloseTo(0, 1)
     expect(r.y).toBeCloseTo(10, 1)
+  })
+})
+
+describe('plusieurs points choisis', () => {
+  const ring = subpathsFromPath('M0 0 L100 0 L100 100 L0 100 Z M25 25 L75 25 L75 75 L25 75 Z') ?? []
+
+  it('allPicks, togglePick et mergePicks', () => {
+    expect(allPicks(ring)).toHaveLength(8)
+    const a = [{ sub: 0, i: 1 }]
+    expect(togglePick(a, { sub: 0, i: 2 })).toEqual([{ sub: 0, i: 1 }, { sub: 0, i: 2 }])
+    expect(togglePick(a, { sub: 0, i: 1 })).toEqual([])
+    expect(mergePicks(a, [{ sub: 0, i: 1 }, { sub: 1, i: 0 }])).toEqual([{ sub: 0, i: 1 }, { sub: 1, i: 0 }])
+    expect(hasPick(a, { sub: 0, i: 1 })).toBe(true)
+    expect(hasPick(a, { sub: 1, i: 1 })).toBe(false)
+  })
+
+  it('pointsInRect : les points dans le rectangle de la page, tous contours confondus', () => {
+    const el = { x: 0, y: 0, rotation: 0 }
+    expect(pointsInRect(ring, el, { x: 20, y: 20, width: 60, height: 60 })).toEqual([{ sub: 1, i: 0 }, { sub: 1, i: 1 }, { sub: 1, i: 2 }, { sub: 1, i: 3 }])
+    expect(pointsInRect(ring, el, { x: -5, y: -5, width: 20, height: 20 })).toEqual([{ sub: 0, i: 0 }])
+    expect(pointsInRect(ring, el, { x: 200, y: 200, width: 10, height: 10 })).toEqual([])
+  })
+
+  it('pointsInRect tient compte de la position et de la rotation de l\'élément', () => {
+    // tourné de 90° autour de son coin (500, 0) : le point (100, 0) arrive en (500, 100)
+    const el = { x: 500, y: 0, rotation: 90 }
+    expect(pointsInRect(ring, el, { x: 495, y: 95, width: 10, height: 10 })).toEqual([{ sub: 0, i: 1 }])
+  })
+
+  it('movePicks déplace les points choisis avec leurs poignées, pas les autres', () => {
+    const subs = subpathsFromPath('M0 0 C10 0 20 10 20 20 L0 20 Z') ?? []
+    const moved = movePicks(subs, [{ sub: 0, i: 0 }, { sub: 0, i: 1 }], 5, 7)
+    expect(moved[0].nodes[0]).toEqual({ x: 5, y: 7, outH: { x: 15, y: 7 } })
+    expect(moved[0].nodes[1]).toEqual({ x: 25, y: 27, inH: { x: 25, y: 17 } })
+    expect(moved[0].nodes[2]).toEqual(subs[0].nodes[2])
+    expect(subs[0].nodes[0]).toEqual({ x: 0, y: 0, outH: { x: 10, y: 0 } }) // l'original ne change pas
+  })
+
+  it('removePicks retire des points ; un contour trop court disparaît avec eux ; jamais tous', () => {
+    const one = removePicks(ring, [{ sub: 0, i: 0 }])
+    expect(one?.[0].nodes).toHaveLength(3)
+    expect(one?.[1].nodes).toHaveLength(4)
+    const two = removePicks(ring, [{ sub: 1, i: 0 }, { sub: 1, i: 1 }, { sub: 1, i: 2 }])
+    expect(two).toHaveLength(1) // le contour intérieur n'aurait gardé qu'un point : il disparaît
+    expect(removePicks(ring, allPicks(ring))).toBeNull()
+    expect(removePicks(ring, [])).toBeNull()
+    const line = subpathsFromPath('M0 0 L10 10') ?? []
+    expect(removePicks(line, [{ sub: 0, i: 0 }])).toBeNull() // un tracé de deux points garde ses deux points
+  })
+
+  it('setPicksSmooth passe les points choisis en courbe ou en angle, les autres ne bougent pas', () => {
+    const square = subpathsFromPath('M0 0 L100 0 L100 100 L0 100 Z') ?? []
+    const smooth = setPicksSmooth(square, [{ sub: 0, i: 1 }, { sub: 0, i: 2 }], true)
+    expect(smooth[0].nodes[1].inH || smooth[0].nodes[1].outH).toBeTruthy()
+    expect(smooth[0].nodes[2].inH || smooth[0].nodes[2].outH).toBeTruthy()
+    expect(smooth[0].nodes[0].inH).toBeUndefined()
+    // déjà en courbe : inchangé ; retour en angle
+    expect(setPicksSmooth(smooth, [{ sub: 0, i: 1 }], true)[0].nodes[1]).toEqual(smooth[0].nodes[1])
+    const back = setPicksSmooth(smooth, [{ sub: 0, i: 1 }, { sub: 0, i: 2 }], false)
+    expect(back[0].nodes[1].inH).toBeUndefined()
+    expect(back[0].nodes[1].outH).toBeUndefined()
   })
 })

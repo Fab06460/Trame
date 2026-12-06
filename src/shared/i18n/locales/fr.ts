@@ -2035,6 +2035,8 @@ export const fr = {
   'pen.node.smooth': 'Courbe',
   'pen.sub.delete': 'Supprimer ce contour',
   'pen.sub.delete.title': 'Retire le contour du point choisi (un trou, par exemple) ; les autres contours restent',
+  'pen.multi.hint': 'Maj+clic ou rectangle sur le fond : plusieurs points · ⌘A / Ctrl+A : tous · glisser ou flèches : les déplacer ensemble',
+  'pen.picked': { one: '{count} point choisi', other: '{count} points choisis' },
   'pen.node.delete': 'Supprimer le point',
   'pen.closed': 'Tracé fermé',
   'clip.start': 'Début',

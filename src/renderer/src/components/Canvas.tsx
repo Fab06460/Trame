@@ -40,7 +40,7 @@ import { CropHandles } from './CropHandles'
 import { DrawBar } from './DrawBar'
 import { PenDraftLayer, PenEdit } from './PenLayers'
 import { usePenDraft, usePenEdit } from '@/store/pen'
-import { elementSubpaths } from '@/pen'
+import { elementSubpaths, mergePicks, pointsInRect } from '@/pen'
 import { mmToPx, printSetupOf, safeBox } from '@/printSetup'
 import type { TrameElement } from '@/types'
 
@@ -414,7 +414,9 @@ export function Canvas(): React.JSX.Element {
     }
     if (e.target !== e.target.getStage() && e.target.name() !== 'bg') return
     const additive = e.evt.shiftKey
-    if (!additive) select([])
+    // pendant la modification des points d'un tracé, le fond sert à tirer un rectangle autour de points (un clic simple : voir endLasso)
+    const editingPoints = !!penId && selectedIds.length === 1 && selectedIds[0] === penId
+    if (!additive && !editingPoints) select([])
     lassoStart.current = { ...toDesign(), additive }
   }
 
@@ -484,6 +486,26 @@ export function Canvas(): React.JSX.Element {
     }
     const st = lassoStart.current
     lassoStart.current = null
+    const penEl = penId && selectedIds.length === 1 && selectedIds[0] === penId ? page.elements.find((x) => x.id === penId) : undefined
+    if (st && penEl) {
+      // modification des points : le rectangle choisit les points qu'il entoure ; un clic sans glisser vide le choix, puis (sans choix) termine
+      const pen = usePenEdit.getState()
+      const small = !lasso || (lasso.width * scale < 4 && lasso.height * scale < 4)
+      const subs = elementSubpaths(penEl)
+      if (small) {
+        if (!st.additive) {
+          if (pen.picks.length) pen.setPicks([])
+          else {
+            pen.set(null)
+            select([])
+          }
+        }
+      } else if (subs && lasso) {
+        const inside = pointsInRect(subs, penEl, lasso)
+        pen.setPicks(st.additive ? mergePicks(pen.picks, inside) : inside)
+      }
+      return setLasso(null)
+    }
     if (!st || !lasso) return setLasso(null)
     const hits = page.elements.filter((el) => !el.hidden && intersects(boundsOf(el), lasso)).map((el) => el.id)
     select(st.additive ? [...selectedIds, ...hits] : hits)

@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { Circle, Group, Line, Path, Rect } from 'react-konva'
 import type Konva from 'konva'
 import type { Pt } from '@/freehand'
-import { elementSubpaths, insertNode, isSmooth, moveHandle, moveNode, nearestOnPath, pathFromNodes, pathInFrameSubpaths, refitSubpaths, removeNode, scaleNodes, toggleSmooth, type PenNode, type PenPath } from '@/pen'
+import { allPicks, elementSubpaths, hasPick, insertNode, isSmooth, moveHandle, moveNode, movePicks, nearestOnPath, pathFromNodes, pathInFrameSubpaths, refitSubpaths, removePicks, scaleNodes, toggleSmooth, type PenNode, type PenPath, type PenPick } from '@/pen'
 import { useDraw } from '@/store/draw'
 import { useEditor } from '@/store/editor'
 import { usePenDraft, usePenEdit } from '@/store/pen'
@@ -71,7 +71,8 @@ const withSub = (subs: readonly PenPath[], s: number, nodes: PenNode[], closed =
 export function PenEdit({ el, offX, offY, scale }: { el: TrameElement; offX: number; offY: number; scale: number }): React.JSX.Element | null {
   const sel = usePenEdit((p) => p.sel)
   const selSub = usePenEdit((p) => p.sub)
-  const snap = useRef<{ subs: PenPath[]; smooth: boolean } | null>(null)
+  const picks = usePenEdit((p) => p.picks)
+  const snap = useRef<{ subs: PenPath[]; smooth: boolean; picks: PenPick[] } | null>(null)
   const subs = elementSubpaths(el)
 
   // clavier : Suppr retire le point choisi, les flèches le déplacent, Entrée et Échap terminent
@@ -87,15 +88,20 @@ export function PenEdit({ el, offX, offY, scale }: { el: TrameElement; offX: num
         usePenEdit.getState().set(null)
         return
       }
-      const { sel: i, sub: s } = usePenEdit.getState()
-      const sp = all[s]
-      if (i === null || !sp || i >= sp.nodes.length) return
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
+        e.preventDefault()
+        e.stopPropagation()
+        usePenEdit.getState().setPicks(allPicks(all))
+        return
+      }
+      const picks = usePenEdit.getState().picks.filter((p) => all[p.sub] && p.i < all[p.sub].nodes.length)
+      if (!picks.length) return
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault()
         e.stopPropagation()
-        const next = removeNode(sp.nodes, i)
+        const next = removePicks(all, picks)
         if (!next) return
-        useEditor.getState().updateElement(el.id, refitSubpaths(cur, withSub(all, s, next)))
+        useEditor.getState().updateElement(el.id, refitSubpaths(cur, next))
         usePenEdit.getState().select(null)
         return
       }
@@ -104,7 +110,7 @@ export function PenEdit({ el, offX, offY, scale }: { el: TrameElement; offX: num
       if (!d) return
       e.preventDefault()
       e.stopPropagation()
-      useEditor.getState().updateElement(el.id, refitSubpaths(cur, withSub(all, s, moveNode(sp.nodes, i, { x: sp.nodes[i].x + d[0], y: sp.nodes[i].y + d[1] }))))
+      useEditor.getState().updateElement(el.id, refitSubpaths(cur, movePicks(all, picks, d[0], d[1])))
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
@@ -113,8 +119,8 @@ export function PenEdit({ el, offX, offY, scale }: { el: TrameElement; offX: num
   if (!subs) return null
   const select = usePenEdit.getState().select
 
-  const begin = (smooth: boolean): void => {
-    snap.current = { subs, smooth }
+  const begin = (smooth: boolean, moving: PenPick[] = []): void => {
+    snap.current = { subs, smooth, picks: moving }
     useEditor.getState().beginChange()
   }
   /** pendant le glissement : le chemin suit, dans la boîte de départ (elle se réajuste au lâcher) */
@@ -153,6 +159,7 @@ export function PenEdit({ el, offX, offY, scale }: { el: TrameElement; offX: num
       ))}
       {chosen &&
         sel !== null &&
+        picks.length === 1 &&
         (['inH', 'outH'] as const).map((h) => {
           const p = chosen[h]
           if (!p) return null
@@ -199,7 +206,7 @@ export function PenEdit({ el, offX, offY, scale }: { el: TrameElement; offX: num
             offsetY={ANCHOR / 2}
             width={ANCHOR}
             height={ANCHOR}
-            fill={sel === i && selSub === s ? ACCENT : '#ffffff'}
+            fill={hasPick(picks, { sub: s, i }) ? ACCENT : '#ffffff'}
             stroke={ACCENT}
             strokeWidth={1.5}
             draggable
@@ -207,7 +214,9 @@ export function PenEdit({ el, offX, offY, scale }: { el: TrameElement; offX: num
             onMouseLeave={(e) => cursor(e, '')}
             onMouseDown={(e) => {
               e.cancelBubble = true
-              select(i, s)
+              const me = { sub: s, i }
+              if (e.evt.shiftKey) usePenEdit.getState().toggle(i, s)
+              else if (!hasPick(usePenEdit.getState().picks, me)) select(i, s) // un point déjà choisi garde le groupe : on peut le tirer avec les autres
             }}
             onDblClick={(e) => {
               e.cancelBubble = true
@@ -215,13 +224,18 @@ export function PenEdit({ el, offX, offY, scale }: { el: TrameElement; offX: num
             }}
             onDragStart={(e) => {
               e.cancelBubble = true
-              select(i, s)
-              begin(false)
+              const me = { sub: s, i }
+              const chosenNow = usePenEdit.getState().picks
+              if (!hasPick(chosenNow, me)) select(i, s)
+              begin(false, hasPick(chosenNow, me) ? chosenNow : [me])
             }}
             onDragMove={(e) => {
               e.cancelBubble = true
               const st = snap.current
-              if (st) follow(withSub(st.subs, s, moveNode(st.subs[s].nodes, i, at(e))))
+              if (!st) return
+              const from = st.subs[s].nodes[i]
+              const to = at(e)
+              follow(st.picks.length > 1 ? movePicks(st.subs, st.picks, to.x - from.x, to.y - from.y) : withSub(st.subs, s, moveNode(st.subs[s].nodes, i, to)))
             }}
             onDragEnd={(e) => {
               e.cancelBubble = true

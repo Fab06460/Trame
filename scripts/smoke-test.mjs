@@ -2385,6 +2385,33 @@ try {
   await sleep(400)
   check('tracé composé : le contour est retiré (il n\'en reste qu\'un : le bouton disparaît), le tracé reste modifiable', (await count('[data-action="pen-delete-sub"]')) === 0 && (await count('[data-pen-panel] [data-action="pen-edit"]')) === 1)
 
+  // plusieurs points choisis : tout (⌘A), vider par un clic sur le fond, un rectangle, courbe pour tous, suppression groupée
+  const pickedCount = () => run(`document.querySelector('[data-pen-picked]')?.dataset.penPicked ?? '0'`)
+  const multiWrap = await measure()
+  const multiFit = Math.max(0.01, Math.min((multiWrap.w - 96) / 1080, (multiWrap.h - 96) / 1080))
+  const mx = (d) => multiWrap.l + (multiWrap.w - 1080 * multiFit) / 2 + d * multiFit
+  const my = (d) => multiWrap.t + (multiWrap.h - 1080 * multiFit) / 2 + d * multiFit
+  await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 4 })
+  await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 4 })
+  await sleep(300)
+  check('plusieurs points : ⌘A choisit tous les points (4)', (await pickedCount()) === '4', await pickedCount())
+  await mouse('mousePressed', mx(100), my(100))
+  await mouse('mouseReleased', mx(100), my(100))
+  await sleep(300)
+  check('plusieurs points : un clic sur le fond vide le choix sans quitter la modification', (await pickedCount()) === '0' && (await count('[data-pen-panel] [data-action="pen-edit"][aria-pressed="true"]')) === 1)
+  await drag([mx(100), my(100)], [mx(900), my(300)], 0, 10) // entoure les deux coins du haut (240, 240) et (840, 240)
+  await sleep(300)
+  check('plusieurs points : un rectangle sur le fond choisit les points qu\'il entoure (2)', (await pickedCount()) === '2', await pickedCount())
+  await clickSel('[data-pen-node="smooth"]')
+  await sleep(300)
+  check('plusieurs points : « Courbe » s\'applique à tous les points choisis', (await count('[data-pen-node="smooth"][aria-pressed="true"]')) === 1 && (await pickedCount()) === '2')
+  await clickSel('[data-action="pen-delete-node"]')
+  await sleep(300)
+  await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 4 })
+  await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 4 })
+  await sleep(300)
+  check('plusieurs points : la suppression groupée retire les deux points (il en reste 2)', (await pickedCount()) === '2', await pickedCount())
+
   // texte converti en tracé : les lettres deviennent des contours (un seul élément, plus de texte modifiable)
   await reloadApp()
   await sleep(500)

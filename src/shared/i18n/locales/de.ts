@@ -2034,6 +2034,8 @@ export const de: Catalog = {
   'pen.node.smooth': 'Kurve',
   'pen.sub.delete': 'Diese Kontur löschen',
   'pen.sub.delete.title': 'Entfernt die Kontur des gewählten Punkts (z. B. ein Loch); die anderen Konturen bleiben',
+  'pen.multi.hint': 'Umschalt+Klick oder Rechteck auf dem Hintergrund: mehrere Punkte · ⌘A / Strg+A: alle · Ziehen oder Pfeiltasten: gemeinsam verschieben',
+  'pen.picked': { one: '{count} Punkt gewählt', other: '{count} Punkte gewählt' },
   'pen.node.delete': 'Punkt löschen',
   'pen.closed': 'Geschlossener Pfad',
   'clip.start': 'Anfang',

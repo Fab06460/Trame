@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { Pt } from '@/freehand'
-import { dedupeNodes, dragLastNode, fitNodes, pressNode, type PenNode } from '@/pen'
+import { dedupeNodes, dragLastNode, fitNodes, pressNode, togglePick, type PenNode, type PenPick } from '@/pen'
 import { t } from '@/i18n'
 import { useDraw } from './draw'
 import { useEditor } from './editor'
@@ -66,21 +66,34 @@ export const usePenDraft = create<PenDraft>((set, get) => ({
 }))
 
 /**
- * Tracé modifié point par point sur la page (poignées sur la courbe) : l'élément, le contour (`sub` : un tracé composé en a plusieurs) et
- * le point choisi dans ce contour. État d'affichage, hors fichier et historique.
+ * Tracé modifié point par point sur la page (poignées sur la courbe) : l'élément et les points choisis (un tracé composé a plusieurs
+ * contours). `sub` et `sel` désignent le dernier point choisi, celui dont on montre les poignées. État d'affichage, hors fichier et historique.
  */
 interface PenEdit {
   id: string | null
+  picks: PenPick[]
   sub: number
   sel: number | null
   set: (id: string | null) => void
+  /** choisit ce seul point (ou aucun) */
   select: (i: number | null, sub?: number) => void
+  /** ajoute ce point aux points choisis, ou le retire s'il y est */
+  toggle: (i: number, sub: number) => void
+  setPicks: (picks: PenPick[]) => void
 }
 
-export const usePenEdit = create<PenEdit>((set) => ({
+const fromPicks = (picks: PenPick[]): { picks: PenPick[]; sub: number; sel: number | null } => {
+  const last = picks[picks.length - 1]
+  return { picks, sub: last ? last.sub : 0, sel: last ? last.i : null }
+}
+
+export const usePenEdit = create<PenEdit>((set, get) => ({
   id: null,
+  picks: [],
   sub: 0,
   sel: null,
-  set: (id) => set({ id, sub: 0, sel: null }),
-  select: (sel, sub = 0) => set({ sel, sub: sel === null ? 0 : sub })
+  set: (id) => set({ id, ...fromPicks([]) }),
+  select: (i, sub = 0) => set(fromPicks(i === null ? [] : [{ sub, i }])),
+  toggle: (i, sub) => set(fromPicks(togglePick(get().picks, { sub, i }))),
+  setPicks: (picks) => set(fromPicks(picks))
 }))

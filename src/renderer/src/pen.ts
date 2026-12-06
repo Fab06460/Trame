@@ -364,6 +364,77 @@ export function insertNode(nodes: readonly PenNode[], seg: number, t: number): P
   return out
 }
 
+/** Un point choisi : son contour (`sub`) et son rang dans ce contour. */
+export interface PenPick {
+  sub: number
+  i: number
+}
+
+export const samePick = (a: PenPick, b: PenPick): boolean => a.sub === b.sub && a.i === b.i
+export const hasPick = (picks: readonly PenPick[], p: PenPick): boolean => picks.some((q) => samePick(q, p))
+
+/** Les points choisis, plus ceux-là (sans doublon). */
+export const mergePicks = (picks: readonly PenPick[], more: readonly PenPick[]): PenPick[] => [...picks, ...more.filter((p) => !hasPick(picks, p))]
+
+/** Ajoute le point aux points choisis, ou le retire s'il y est déjà. */
+export const togglePick = (picks: readonly PenPick[], p: PenPick): PenPick[] => (hasPick(picks, p) ? picks.filter((q) => !samePick(q, p)) : [...picks, p])
+
+/** Tous les points de tous les contours. */
+export const allPicks = (subs: readonly PenPath[]): PenPick[] => subs.flatMap((sp, sub) => sp.nodes.map((_, i) => ({ sub, i })))
+
+/**
+ * Les points (d'ancrage, pas les poignées) dont la position sur la page est dans le rectangle `rect` (repère de la page). Les points sont
+ * en pixels dans le repère de l'élément : on y applique sa rotation autour de son coin, puis sa position.
+ */
+export function pointsInRect(subs: readonly PenPath[], el: Pick<TrameElement, 'x' | 'y' | 'rotation'>, rect: { x: number; y: number; width: number; height: number }): PenPick[] {
+  const r = ((el.rotation ?? 0) * Math.PI) / 180
+  const cos = Math.cos(r)
+  const sin = Math.sin(r)
+  const out: PenPick[] = []
+  subs.forEach((sp, sub) =>
+    sp.nodes.forEach((n, i) => {
+      const x = el.x + n.x * cos - n.y * sin
+      const y = el.y + n.x * sin + n.y * cos
+      if (x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height) out.push({ sub, i })
+    })
+  )
+  return out
+}
+
+/** Déplace les points choisis (avec leurs poignées) de `dx`, `dy`. */
+export function movePicks(subs: readonly PenPath[], picks: readonly PenPick[], dx: number, dy: number): PenPath[] {
+  return subs.map((sp, sub) => ({
+    closed: sp.closed,
+    nodes: sp.nodes.map((n, i) => (hasPick(picks, { sub, i }) ? mapNode(n, (q) => ({ x: q.x + dx, y: q.y + dy })) : n))
+  }))
+}
+
+/**
+ * Retire les points choisis. Un contour qui garderait moins de deux points disparaît avec eux ; rend `null` s'il ne resterait plus aucun
+ * contour (ou si rien n'est choisi).
+ */
+export function removePicks(subs: readonly PenPath[], picks: readonly PenPick[]): PenPath[] | null {
+  if (!picks.length) return null
+  const out: PenPath[] = []
+  subs.forEach((sp, sub) => {
+    const nodes = sp.nodes.filter((_, i) => !hasPick(picks, { sub, i }))
+    if (nodes.length === sp.nodes.length) out.push(sp)
+    else if (nodes.length >= 2) out.push({ closed: sp.closed, nodes })
+  })
+  return out.length ? out : null
+}
+
+/** Les points choisis passent tous en courbe (`smooth`) ou en angle ; ceux qui le sont déjà ne changent pas. */
+export function setPicksSmooth(subs: readonly PenPath[], picks: readonly PenPick[], smooth: boolean): PenPath[] {
+  return subs.map((sp, sub) => {
+    let nodes = sp.nodes
+    nodes.forEach((n, i) => {
+      if (hasPick(picks, { sub, i }) && !!(n.inH || n.outH) !== smooth) nodes = toggleSmooth(nodes, sp.closed, i)
+    })
+    return nodes === sp.nodes ? sp : { closed: sp.closed, nodes }
+  })
+}
+
 /** Retire le point `i` (le tracé garde au moins deux points) ; rend `null` si c'est impossible. */
 export function removeNode(nodes: readonly PenNode[], i: number): PenNode[] | null {
   if (nodes.length <= 2 || i < 0 || i >= nodes.length) return null
