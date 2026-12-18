@@ -2424,6 +2424,32 @@ try {
   await sleep(300)
   check('position numérique : annuler ramène le centre à X = 400', Math.abs((await field('penY')) - 123) > 0.05 && Math.abs((await field('penX')) - 400) < 0.05, `${await field('penX')} / ${await field('penY')}`)
 
+  // simplifier : un polygone de 120 points devient quelques courbes, « Annuler » rend les 120 points
+  await reloadApp()
+  await sleep(500)
+  await run(`(() => {
+    const pts = Array.from({ length: 120 }, (_, i) => (50 + 40 * Math.cos((2 * Math.PI * i) / 120)).toFixed(3) + ',' + (50 + 40 * Math.sin((2 * Math.PI * i) / 120)).toFixed(3)).join(' ')
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><polygon points="' + pts + '" fill="#aa0000"/></svg>'
+    const dt = new DataTransfer()
+    dt.items.add(new File([svg], 'cercle.svg', { type: 'image/svg+xml' }))
+    const el = document.querySelector('.canvas-wrap'); const r = el.getBoundingClientRect()
+    el.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }))
+  })()`)
+  await waitFor(async () => (await count('[data-svg-dialog]')) === 1)
+  await clickSel('[data-action="svg-paths"]')
+  await waitFor(async () => (await count('[data-pen-panel]')) === 1)
+  await clickSel('[data-pen-panel] [data-action="pen-edit"]')
+  await sleep(500)
+  const nodeCount = () => run(`Number(document.querySelector('[data-pen-count]')?.dataset.penCount ?? -1)`)
+  check('simplifier : le panneau compte les 120 points du polygone', (await nodeCount()) === 120, String(await nodeCount()))
+  await clickSel('[data-action="pen-simplify"]')
+  await sleep(500)
+  const simplified = await nodeCount()
+  check('simplifier : le polygone tient en quelques courbes (3 à 30 points)', simplified >= 3 && simplified <= 30, String(simplified))
+  await clickSel('header.toolbar button[title^="Annuler"]')
+  await sleep(400)
+  check('simplifier : annuler rend les 120 points', (await nodeCount()) === 120, String(await nodeCount()))
+
   // texte converti en tracé : les lettres deviennent des contours (un seul élément, plus de texte modifiable)
   await reloadApp()
   await sleep(500)
