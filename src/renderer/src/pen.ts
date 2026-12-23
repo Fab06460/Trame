@@ -402,7 +402,7 @@ export function pointsInRect(subs: readonly PenPath[], el: Pick<TrameElement, 'x
 }
 
 /** Le repère de la page : un point de l'élément (en pixels, avant rotation) y est tourné autour du coin de l'élément, puis décalé. */
-const toPage = (el: Pick<TrameElement, 'x' | 'y' | 'rotation'>, p: Pt): Pt => {
+export const toPage = (el: Pick<TrameElement, 'x' | 'y' | 'rotation'>, p: Pt): Pt => {
   const r = ((el.rotation ?? 0) * Math.PI) / 180
   return { x: el.x + p.x * Math.cos(r) - p.y * Math.sin(r), y: el.y + p.x * Math.sin(r) + p.y * Math.cos(r) }
 }

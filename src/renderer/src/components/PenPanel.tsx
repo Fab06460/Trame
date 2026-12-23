@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { nanoid } from 'nanoid'
+import { closePath, cutPicks, joinPicks, splitElement } from '@/penJoin'
 import { simplifyPath } from '@/pathSimplify'
 import { elementSubpaths, movePicksTo, picksCenter, refitSubpaths, removePicks, setPicksSmooth, type PenPath } from '@/pen'
 import { NumberField } from '@/components/NumberField'
@@ -21,6 +23,7 @@ export function PenPanel({ el }: { el: TrameElement }): React.JSX.Element | null
   const sub = usePenEdit((p) => p.sub)
   const [tolerance, setTolerance] = useState(2)
   const [keepCorners, setKeepCorners] = useState(true)
+  const parts = useMemo(() => (editing ? splitElement(el, () => nanoid(8)) : null), [editing, el])
   const subs = elementSubpaths(el)
   if (!subs) return null
   const picks = editing ? picked.filter((p) => subs[p.sub] && p.i < subs[p.sub].nodes.length) : []
@@ -30,6 +33,8 @@ export function PenPanel({ el }: { el: TrameElement }): React.JSX.Element | null
   const allCorner = picks.length > 0 && picks.every((p) => !hasHandles(p))
   const apply = (next: PenPath[]): void => useEditor.getState().updateElement(el.id, refitSubpaths(el, next))
   const afterRemoval = removePicks(subs, picks)
+  const cut = cutPicks(subs, picks)
+  const joined = joinPicks(subs, picks)
   const center = picksCenter(subs, el, picks)
   const total = subs.reduce((n, sp) => n + sp.nodes.length, 0)
   const picksSubs = new Set(picks.map((p) => p.sub))
@@ -71,12 +76,50 @@ export function PenPanel({ el }: { el: TrameElement }): React.JSX.Element | null
           >
             {t('pen.node.delete')}
           </button>
+          <div className="row">
+            <button
+              data-action="pen-cut"
+              title={t('pen.cut.title')}
+              disabled={!!el.locked || !cut}
+              onClick={() => {
+                if (!cut) return
+                apply(cut.subs)
+                usePenEdit.getState().setPicks(cut.pick ? [cut.pick] : [])
+              }}
+            >
+              {t('pen.cut')}
+            </button>
+            <button
+              data-action="pen-join"
+              title={t('pen.join.title')}
+              disabled={!!el.locked || !joined}
+              onClick={() => {
+                if (!joined) return
+                apply(joined)
+                usePenEdit.getState().select(null)
+              }}
+            >
+              {t('pen.join')}
+            </button>
+          </div>
+          {parts && (
+            <button
+              data-action="pen-split"
+              title={t('pen.split.title')}
+              disabled={!!el.locked}
+              onClick={() => {
+                if (useEditor.getState().expandElements([{ id: el.id, elements: parts }])) usePenEdit.getState().set(null)
+              }}
+            >
+              {t('pen.split', { count: parts.length })}
+            </button>
+          )}
           <label>
             <input
               type="checkbox"
               data-field="penClosed"
               checked={current.closed}
-              onChange={(e) => apply(subs.map((p, k) => (k === (subs[sub] ? sub : 0) ? { ...p, closed: e.target.checked } : p)))}
+              onChange={(e) => apply(subs.map((p, k) => (k === (subs[sub] ? sub : 0) ? e.target.checked ? closePath(p) : { ...p, closed: false } : p)))}
             />
             <span>{t('pen.closed')}</span>
           </label>

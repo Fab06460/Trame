@@ -20,6 +20,7 @@ import { ClipPanel } from './ClipPanel'
 import { LinePanel } from './LinePanel'
 import { PenPanel } from './PenPanel'
 import { BooleanPanel } from './BooleanPanel'
+import { JoinPanel } from './JoinPanel'
 import { MaskPanel } from './MaskPanel'
 import { StackPanel } from './StackPanel'
 import { PinPanel } from './PinPanel'
@@ -189,6 +190,7 @@ export function Properties(): React.JSX.Element {
           </div>
         )}
         <BooleanPanel />
+        <JoinPanel />
         <OutlinePanel />
         <MaskPanel />
         <StackPanel />
